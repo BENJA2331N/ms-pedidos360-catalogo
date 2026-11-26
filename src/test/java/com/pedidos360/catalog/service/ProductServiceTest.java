@@ -5,6 +5,8 @@ import com.pedidos360.catalog.dto.ProductResponseDTO;
 import com.pedidos360.catalog.dto.StockUpdateDTO;
 import com.pedidos360.catalog.exception.InsufficientStockException;
 import com.pedidos360.catalog.exception.ProductNotFoundException;
+import com.pedidos360.catalog.kafka.dto.InventoryStreamingEventDTO;
+import com.pedidos360.catalog.kafka.producer.InventoryKafkaProducer;
 import com.pedidos360.catalog.messaging.producer.CatalogStockProducer;
 import com.pedidos360.catalog.model.Product;
 import com.pedidos360.catalog.repository.ProductRepository;
@@ -32,6 +34,9 @@ class ProductServiceTest {
 
     @Mock
     private CatalogStockProducer catalogStockProducer;
+
+    @Mock
+    private InventoryKafkaProducer inventoryKafkaProducer;
 
     @InjectMocks
     private ProductService productService;
@@ -84,6 +89,7 @@ class ProductServiceTest {
         assertEquals(5L, evento.getProductId());
         assertEquals(3, evento.getCantidad());
         assertEquals(7, evento.getStockRestante());
+        verify(inventoryKafkaProducer).publicarEventoInventario(any(InventoryStreamingEventDTO.class));
     }
 
     @Test

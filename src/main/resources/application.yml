@@ -29,6 +29,18 @@ spring:
       simple:
         acknowledge-mode: manual
         default-requeue-rejected: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: pedidos360-catalogo-alertas-group
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    producer:
+      acks: all
+      retries: 3
+    listener:
+      ack-mode: record
+      missing-topics-fatal: false
 
 app:
   rabbitmq:
@@ -39,3 +51,23 @@ app:
       dlx: pedidos360.catalogo.dlx
       dlq: pedidos360.catalogo.stock.dlq
       dlq-routing-key: pedidos360.catalogo.dlq.key
+  kafka:
+    topics:
+      inventario-eventos:
+        name: ${KAFKA_TOPIC_INVENTARIO:pedidos360.inventario.eventos}
+        dlt: ${KAFKA_TOPIC_INVENTARIO_DLT:pedidos360.inventario.eventos.DLT}
+        partitions: 3
+        replicas: 1
+        retention-ms: 259200000
+        cleanup-policy: compact,delete
+      ordenes-eventos:
+        name: ${KAFKA_TOPIC_ORDENES:pedidos360.ordenes.eventos}
+        dlt: ${KAFKA_TOPIC_ORDENES_DLT:pedidos360.ordenes.eventos.DLT}
+        partitions: 3
+        replicas: 1
+        retention-ms: 604800000
+        cleanup-policy: delete
+    groups:
+      alertas-inventario: pedidos360-catalogo-alertas-group
+      demanda-ordenes: pedidos360-catalogo-demanda-group
+      dlt: pedidos360-catalogo-dlt-group

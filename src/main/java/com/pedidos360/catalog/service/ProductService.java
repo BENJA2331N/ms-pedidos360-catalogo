@@ -5,9 +5,12 @@ import com.pedidos360.catalog.dto.ProductResponseDTO;
 import com.pedidos360.catalog.dto.StockUpdateDTO;
 import com.pedidos360.catalog.exception.InsufficientStockException;
 import com.pedidos360.catalog.exception.ProductNotFoundException;
+import com.pedidos360.catalog.kafka.dto.InventoryStreamingEventDTO;
+import com.pedidos360.catalog.kafka.producer.InventoryKafkaProducer;
 import com.pedidos360.catalog.messaging.producer.CatalogStockProducer;
 import com.pedidos360.catalog.model.Product;
 import com.pedidos360.catalog.repository.ProductRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,10 +22,19 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final CatalogStockProducer catalogStockProducer;
+    private final InventoryKafkaProducer inventoryKafkaProducer;
 
     public ProductService(ProductRepository productRepository, CatalogStockProducer catalogStockProducer) {
+        this(productRepository, catalogStockProducer, null);
+    }
+
+    @Autowired
+    public ProductService(ProductRepository productRepository,
+                          CatalogStockProducer catalogStockProducer,
+                          InventoryKafkaProducer inventoryKafkaProducer) {
         this.productRepository = productRepository;
         this.catalogStockProducer = catalogStockProducer;
+        this.inventoryKafkaProducer = inventoryKafkaProducer;
     }
 
     @Transactional(readOnly = true)
@@ -49,6 +61,7 @@ public class ProductService {
         product.setActivo(true);
 
         Product saved = productRepository.save(product);
+        emitirEventoKafkaInventario(saved, "ALTA_PRODUCTO", saved.getStock());
         return ProductResponseDTO.fromEntity(saved);
     }
 
@@ -62,6 +75,7 @@ public class ProductService {
         product.setStock(dto.getStock());
 
         Product updated = productRepository.save(product);
+        emitirEventoKafkaInventario(updated, "ACTUALIZACION_PRODUCTO", updated.getStock());
         return ProductResponseDTO.fromEntity(updated);
     }
 
@@ -72,6 +86,7 @@ public class ProductService {
         // Soft delete: no borramos el registro físicamente
         product.setActivo(false);
         productRepository.save(product);
+        emitirEventoKafkaInventario(product, "BAJA_LOGICA", 0);
     }
 
     public void decreaseStock(Long id, int cantidad) {
@@ -96,5 +111,21 @@ public class ProductService {
                 cantidad,
                 saved.getStock()
         ));
+
+        // Evento de streaming en Apache Kafka (sin alterar RabbitMQ)
+        emitirEventoKafkaInventario(saved, "DESCUENTO_STOCK", cantidad);
+    }
+
+    private void emitirEventoKafkaInventario(Product product, String tipoMovimiento, Integer cantidadMovida) {
+        if (inventoryKafkaProducer != null && product != null && product.getId() != null) {
+            inventoryKafkaProducer.publicarEventoInventario(new InventoryStreamingEventDTO(
+                    product.getId(),
+                    product.getNombre(),
+                    tipoMovimiento,
+                    cantidadMovida != null ? cantidadMovida : 0,
+                    product.getStock() != null ? product.getStock() : 0,
+                    "ms-pedidos360-catalogo"
+            ));
+        }
     }
 }
